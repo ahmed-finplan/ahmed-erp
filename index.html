@@ -1,0 +1,83 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ahmed ERP — برنامج متكامل</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial;background:#f4f6fb;color:#172033}
+header{background:#123a7a;color:#fff;padding:14px 18px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
+nav{display:flex;gap:6px;flex-wrap:wrap;padding:10px;background:#fff;border-bottom:1px solid #ddd;position:sticky;top:0;z-index:5}
+button{background:#1769d6;color:#fff;border:0;border-radius:8px;padding:9px 13px;cursor:pointer}button.alt{background:#e8eef8;color:#123a7a}button.on{background:#d9a400;color:#111}
+main{padding:16px;max-width:1250px;margin:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 2px 10px #0001}.big{font-size:26px;font-weight:800}
+table{width:100%;border-collapse:collapse;background:#fff}th,td{padding:9px;border-bottom:1px solid #e5e8ef;text-align:right}th{background:#eef3fb}
+input,select{padding:9px;border:1px solid #cbd5e1;border-radius:8px;margin:4px;max-width:220px}
+.hide{display:none}.ok{color:#087f3f}.bad{color:#c0392b}.note{background:#fff8db;padding:12px;border-radius:10px}
+@media print{nav,header button{display:none}body{background:#fff}}
+</style></head><body>
+<header><div><b style="font-size:22px">Ahmed ERP</b><div>محاسبة • HR • CRM • مخزون ولوجستيات • مبيعات ومشتريات • قوائم مالية</div></div>
+<div><button onclick="exportJSON()">تصدير JSON</button> <button onclick="exportCSV()">تصدير قيود CSV</button> <button onclick="window.print()">طباعة / PDF</button></div></header>
+<nav id="nav"></nav><main id="app"></main>
+<script>
+const KEY='ahmed-erp-v1';
+let db=JSON.parse(localStorage.getItem(KEY)||'null')||{
+ accounts:[['1111','الصندوق','أصول'],['1121','البنك','أصول'],['1211','عملاء','أصول'],['1311','مخزون','أصول'],['2111','موردون','خصوم'],['2150','ضريبة مخرجات','خصوم'],['1150','ضريبة مدخلات','أصول'],['3101','رأس المال','حقوق ملكية'],['4101','مبيعات','إيرادات'],['5101','تكلفة مبيعات','مصروفات'],['6101','رواتب','مصروفات'],['6201','إيجار','مصروفات']],
+ journals:[{id:1,date:'2026-12-01',desc:'رأس مال افتتاحي',lines:[['1121',100000,0],['3101',0,100000]]},
+ {id:2,date:'2026-12-02',desc:'فاتورة مبيعات',lines:[['1211',11500,0],['4101',0,10000],['2150',0,1500]]},
+ {id:3,date:'2026-12-03',desc:'شراء مخزون',lines:[['1311',6000,0],['1150',900,0],['2111',0,6900]]}],
+ employees:[{name:'موظف تجريبي',job:'محاسب',salary:5000,dept:'المالية',status:'نشط'}],
+ customers:[{name:'عميل تجريبي',phone:'0500000000',stage:'عميل فعلي',value:11500}],
+ suppliers:[{name:'مورد تجريبي',phone:'0500000001',balance:6900}],
+ items:[{sku:'IT-001',name:'منتج تجريبي',qty:100,cost:60,price:100,warehouse:'الرئيسي'}],
+ sales:[{no:'INV-001',customer:'عميل تجريبي',total:11500,vat:1500,status:'غير مدفوعة'}],
+ purchases:[{no:'PUR-001',supplier:'مورد تجريبي',total:6900,vat:900,status:'غير مدفوعة'}],
+ tasks:[{title:'متابعة عميل',owner:'المبيعات',due:'2026-12-20',status:'مفتوحة'}]
+};
+let page='لوحة التحكم';
+const pages=['لوحة التحكم','المحاسبة والقيود','المبيعات','المشتريات','المخزون واللوجستيات','CRM','HR والرواتب','القوائم المالية','الاستيراد والتصدير'];
+const fmt=n=>Number(n||0).toLocaleString('ar-SA',{minimumFractionDigits:2,maximumFractionDigits:2});
+const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function balances(){let b={};db.accounts.forEach(a=>b[a[0]]=0);db.journals.forEach(j=>j.lines.forEach(l=>b[l[0]]=(b[l[0]]||0)+l[1]-l[2]));return b}
+function totals(){let b=balances(),t={};db.accounts.forEach(a=>t[a[2]]=(t[a[2]]||0)+b[a[0]]);let rev=-(t['إيرادات']||0),exp=t['مصروفات']||0;return{b,t,rev,exp,profit:rev-exp,assets:t['أصول']||0,liab:-(t['خصوم']||0),equity:-(t['حقوق ملكية']||0)}}
+function table(head,rows){return `<div style="overflow:auto"><table><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`}
+function render(){
+ nav.innerHTML=pages.map(p=>`<button class="${p==page?'on':'alt'}" onclick="page='${p}';render()">${p}</button>`).join('');
+ let x=totals(),h='';
+ if(page=='لوحة التحكم'){h=`<h2>لوحة التحكم</h2><div class="grid">
+ ${[['الإيرادات',x.rev],['المصروفات',x.exp],['صافي الربح',x.profit],['الأصول',x.assets],['الخصوم',x.liab],['حقوق الملكية + الربح',x.equity+x.profit]].map(c=>`<div class="card"><div>${c[0]}</div><div class="big">${fmt(c[1])}</div></div>`).join('')}
+ <div class="card">العملاء<div class="big">${db.customers.length}</div></div><div class="card">الموظفون<div class="big">${db.employees.length}</div></div>
+ <div class="card">أصناف المخزون<div class="big">${db.items.length}</div></div><div class="card">مهام مفتوحة<div class="big">${db.tasks.filter(t=>t.status!='منجزة').length}</div></div></div>
+ <p class="note">كل الوحدات مربوطة بقاعدة بيانات واحدة داخل المتصفح. الفاتورة أو القيد ينعكس على القوائم المالية.</p>`}
+ if(page=='المحاسبة والقيود'){let td=db.journals.flatMap(j=>j.lines).reduce((s,l)=>s+l[1],0),tc=db.journals.flatMap(j=>j.lines).reduce((s,l)=>s+l[2],0);
+ h=`<h2>المحاسبة والقيود</h2><div class="card"><h3>قيد جديد</h3>
+ <input id="jdate" type="date"><input id="jdesc" placeholder="البيان"><select id="jdr">${db.accounts.map(a=>`<option value="${a[0]}">${a[0]} ${a[1]}</option>`).join('')}</select>
+ <select id="jcr">${db.accounts.map(a=>`<option value="${a[0]}">${a[0]} ${a[1]}</option>`).join('')}</select><input id="jamt" type="number" placeholder="المبلغ">
+ <button onclick="addJournal()">تسجيل القيد</button></div><br>
+ ${table(['رقم','تاريخ','بيان','حساب','مدين','دائن'],db.journals.flatMap(j=>j.lines.map(l=>[j.id,j.date,esc(j.desc),l[0],fmt(l[1]),fmt(l[2])])))}
+ <p><b>إجمالي مدين ${fmt(td)} = دائن ${fmt(tc)}</b> <span class="${Math.abs(td-tc)<.01?'ok':'bad'}">${Math.abs(td-tc)<.01?'متوازن ✓':'غير متوازن'}</span></p>
+ <h3>شجرة الحسابات وميزان المراجعة</h3>${table(['كود','حساب','تصنيف','رصيد مدين/(دائن)'],db.accounts.map(a=>[a[0],a[1],a[2],fmt(x.b[a[0]])]))}`}
+ if(page=='المبيعات'){h=`<h2>المبيعات</h2><div class="card"><input id="scust" placeholder="العميل"><input id="samt" type="number" placeholder="قبل الضريبة"><button onclick="addSale()">إصدار فاتورة + قيد + ضريبة 15%</button></div><br>${table(['رقم','عميل','إجمالي','ضريبة','حالة'],db.sales.map(s=>[s.no,esc(s.customer),fmt(s.total),fmt(s.vat),s.status]))}`}
+ if(page=='المشتريات'){h=`<h2>المشتريات</h2><div class="card"><input id="psup" placeholder="المورد"><input id="pamt" type="number" placeholder="قبل الضريبة"><button onclick="addPurchase()">تسجيل شراء + قيد + ضريبة 15%</button></div><br>${table(['رقم','مورد','إجمالي','ضريبة','حالة'],db.purchases.map(s=>[s.no,esc(s.supplier),fmt(s.total),fmt(s.vat),s.status]))}`}
+ if(page=='المخزون واللوجستيات'){h=`<h2>المخزون واللوجستيات</h2><div class="card"><input id="iname" placeholder="صنف"><input id="iqty" type="number" placeholder="كمية"><input id="icost" type="number" placeholder="تكلفة"><input id="iprice" type="number" placeholder="سعر بيع"><button onclick="addItem()">إضافة صنف</button></div><br>${table(['SKU','صنف','كمية','تكلفة','سعر','قيمة المخزون','مخزن'],db.items.map(i=>[i.sku,esc(i.name),i.qty,fmt(i.cost),fmt(i.price),fmt(i.qty*i.cost),i.warehouse]))}`}
+ if(page=='CRM'){h=`<h2>CRM — العملاء والفرص والمهام</h2><div class="card"><input id="cname" placeholder="اسم العميل"><input id="cphone" placeholder="جوال"><input id="cvalue" type="number" placeholder="قيمة الفرصة"><button onclick="addCustomer()">إضافة عميل</button></div><br>${table(['عميل','جوال','مرحلة','قيمة'],db.customers.map(c=>[esc(c.name),esc(c.phone),c.stage,fmt(c.value)]))}<h3>المهام</h3>${table(['مهمة','مسؤول','استحقاق','حالة'],db.tasks.map(t=>[esc(t.title),esc(t.owner),t.due,t.status]))}`}
+ if(page=='HR والرواتب'){let payroll=db.employees.reduce((s,e)=>s+ +e.salary,0);h=`<h2>HR والرواتب</h2><div class="card"><input id="ename" placeholder="موظف"><input id="ejob" placeholder="وظيفة"><input id="esalary" type="number" placeholder="راتب"><button onclick="addEmployee()">إضافة موظف</button> <button onclick="runPayroll()">تشغيل رواتب الشهر + قيد</button></div><p>إجمالي الرواتب الشهرية: <b>${fmt(payroll)}</b></p>${table(['موظف','وظيفة','قسم','راتب','حالة'],db.employees.map(e=>[esc(e.name),esc(e.job),esc(e.dept),fmt(e.salary),e.status]))}`}
+ if(page=='القوائم المالية'){h=`<h2>القوائم المالية</h2><div class="grid"><div class="card"><h3>قائمة الدخل</h3>${table(['بند','مبلغ'],[['الإيرادات',fmt(x.rev)],['المصروفات',fmt(x.exp)],['صافي الربح',fmt(x.profit)]])}</div>
+ <div class="card"><h3>الميزانية العمومية</h3>${table(['بند','مبلغ'],[['الأصول',fmt(x.assets)],['الخصوم',fmt(x.liab)],['حقوق الملكية',fmt(x.equity)],['ربح الفترة',fmt(x.profit)],['خصوم + حقوق + ربح',fmt(x.liab+x.equity+x.profit)],['الفرق',fmt(x.assets-x.liab-x.equity-x.profit)]])}</div></div>
+ <h3>ضريبة القيمة المضافة</h3>${table(['مخرجات','مدخلات','الصافي'],[[fmt(-(x.b['2150']||0)),fmt(x.b['1150']||0),fmt(-(x.b['2150']||0)-(x.b['1150']||0))]])}`}
+ if(page=='الاستيراد والتصدير'){h=`<h2>الاستيراد والتصدير</h2><div class="card"><p>تصدير نسخة كاملة JSON أو قيود CSV، واستيراد نسخة JSON سابقة.</p>
+ <button onclick="exportJSON()">تصدير JSON</button> <button onclick="exportCSV()">تصدير CSV</button><br><br>
+ <input type="file" accept=".json" onchange="importJSON(this)"><button class="alt" onclick="if(confirm('مسح البيانات التجريبية؟')){localStorage.removeItem(KEY);location.reload()}">إعادة تعيين</button></div>`}
+ app.innerHTML=h;save();
+}
+function today(){return new Date().toISOString().slice(0,10)}
+function addJournal(){let a=+jamt.value;if(!a)return alert('ادخل المبلغ');db.journals.push({id:db.journals.length+1,date:jdate.value||today(),desc:jdesc.value||'قيد يدوي',lines:[[jdr.value,a,0],[jcr.value,0,a]]});render()}
+function addSale(){let a=+samt.value;if(!a)return;let vat=a*.15;db.sales.push({no:'INV-'+String(db.sales.length+1).padStart(3,'0'),customer:scust.value||'عميل',total:a+vat,vat,status:'غير مدفوعة'});db.journals.push({id:db.journals.length+1,date:today(),desc:'فاتورة مبيعات',lines:[['1211',a+vat,0],['4101',0,a],['2150',0,vat]]});render()}
+function addPurchase(){let a=+pamt.value;if(!a)return;let vat=a*.15;db.purchases.push({no:'PUR-'+String(db.purchases.length+1).padStart(3,'0'),supplier:psup.value||'مورد',total:a+vat,vat,status:'غير مدفوعة'});db.journals.push({id:db.journals.length+1,date:today(),desc:'فاتورة مشتريات',lines:[['1311',a,0],['1150',vat,0],['2111',0,a+vat]]});render()}
+function addItem(){db.items.push({sku:'IT-'+String(db.items.length+1).padStart(3,'0'),name:iname.value||'صنف',qty:+iqty.value||0,cost:+icost.value||0,price:+iprice.value||0,warehouse:'الرئيسي'});render()}
+function addCustomer(){db.customers.push({name:cname.value||'عميل',phone:cphone.value,stage:'فرصة',value:+cvalue.value||0});render()}
+function addEmployee(){db.employees.push({name:ename.value||'موظف',job:ejob.value,dept:'عام',salary:+esalary.value||0,status:'نشط'});render()}
+function runPayroll(){let a=db.employees.reduce((s,e)=>s+ +e.salary,0);db.journals.push({id:db.journals.length+1,date:today(),desc:'رواتب الشهر',lines:[['6101',a,0],['1121',0,a]]});alert('تم تسجيل قيد الرواتب '+fmt(a));render()}
+function download(name,text,type){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
+function exportJSON(){download('ahmed-erp.json',JSON.stringify(db,null,2),'application/json')}
+function exportCSV(){let rows=[['id','date','desc','account','debit','credit']];db.journals.forEach(j=>j.lines.forEach(l=>rows.push([j.id,j.date,j.desc,l[0],l[1],l[2]])));download('journals.csv','\ufeff'+rows.map(r=>r.join(',')).join('\n'),'text/csv')}
+function importJSON(input){let f=input.files[0];if(!f)return;f.text().then(t=>{db=JSON.parse(t);save();render();alert('تم الاستيراد')})}
+render();
+</script></body></html>
